@@ -4,46 +4,42 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Classic Strike 3D</title>
+    <title>CLASSIC STRIKE 2.0</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-
     <div id="gameMenu">
+        <div class="menu-bg"></div>
         <div class="menu-content">
-            <div class="logo">CLASSIC <span>STRIKE</span></div>
-            <div class="subtitle">TACTICAL COMBAT EXPERIENCE</div>
+            <div class="tag">NEXT GENERATION COMBAT</div>
+            <h1>CLASSIC <span>STRIKE</span></h1>
+            <div class="version">FUTURE WARFARE // 2.0</div>
             <div class="menu-line"></div>
-            <button id="playButton">DEPLOY</button>
+            <button id="playButton">START MISSION</button>
             <div class="controls">
-                WASD — MOVE &nbsp; | &nbsp; MOUSE — AIM<br>
-                LEFT CLICK — FIRE &nbsp; | &nbsp; R — RELOAD
+                WASD — MOVE<br>
+                MOUSE — AIM<br>
+                LEFT CLICK — FIRE<br>
+                R — RELOAD<br>
+                ESC — PAUSE
             </div>
         </div>
-        <div class="menu-version">CLASSIC STRIKE 1.2</div>
+        <div class="menu-footer">SYSTEM ONLINE // 2026</div>
     </div>
 
     <div id="hud">
         <div class="top-bar">
-            <div class="brand">CLASSIC STRIKE</div>
-            <div class="round">ROUND 01</div>
-            <div id="score">ELIMINATED 0 / 5</div>
+            <div class="brand">CS<span>2.0</span></div>
+            <div id="level">SECTOR 01</div>
+            <div id="score">ENEMIES 0 / 5</div>
         </div>
-        <div id="gameOver">
-    <div class="gameover-content">
-        <h1>GAME OVER</h1>
-        <p>MISSION FAILED</p>
-        <button id="restartButton">RESTART</button>
-    </div>
-</div>
 
         <div id="crosshair">
-            <span></span><span></span>
-            <span></span><span></span>
+            <i></i><i></i><i></i><i></i>
         </div>
 
         <div class="bottom-left">
-            <div class="hud-label">VITALS</div>
+            <div class="hud-label">HEALTH SYSTEM</div>
             <div class="health-container">
                 <div id="healthBar"></div>
             </div>
@@ -51,7 +47,7 @@
         </div>
 
         <div class="bottom-right">
-            <div class="weapon-name">AK-47</div>
+            <div class="weapon-name">PHANTOM X-47</div>
             <div class="ammo-row">
                 <span id="ammo">30</span>
                 <span class="reserve">/ <span id="reserve">90</span></span>
@@ -61,6 +57,23 @@
 
         <div id="message"></div>
         <div id="hitMarker">×</div>
+        <div id="damageFlash"></div>
+    </div>
+
+    <div id="pauseScreen">
+        <h2>MISSION PAUSED</h2>
+        <button id="resumeButton">RESUME</button>
+        <button id="menuButton">MAIN MENU</button>
+    </div>
+
+    <div id="gameOver">
+        <h2>MISSION FAILED</h2>
+        <button id="restartButton">RETRY MISSION</button>
+    </div>
+
+    <div id="victory">
+        <h2 id="victoryTitle">SECTOR CLEARED</h2>
+        <button id="nextButton">NEXT SECTOR</button>
     </div>
 
     <script type="module" src="script.js"></script>

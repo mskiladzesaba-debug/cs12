@@ -1,5 +1,5 @@
 
-@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Rajdhani:wght@400;500;600;700&display=swap');
 
 * {
     margin: 0;
@@ -9,285 +9,326 @@
 
 body {
     overflow: hidden;
-    background: #171512;
-    font-family: 'Rajdhani', Arial, sans-serif;
-    user-select: none;
+    background: #020711;
+    color: white;
+    font-family: 'Rajdhani', sans-serif;
 }
 
 canvas {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
     display: block;
 }
 
-#gameMenu {
+#gameMenu, #pauseScreen, #gameOver, #victory {
     position: fixed;
     inset: 0;
     z-index: 10;
     display: flex;
     align-items: center;
     justify-content: center;
-    color: white;
+    flex-direction: column;
+    background: #020914ee;
+}
+
+.menu-bg {
+    position: absolute;
+    inset: 0;
     background:
-        linear-gradient(90deg, #080a0be8, #10100c88, #080a0be8),
-        radial-gradient(circle at center, #746044, #171512 75%);
+        linear-gradient(90deg, #020711ee, #041a2aaa),
+        radial-gradient(circle at 70% 45%, #07516b, transparent 60%);
 }
 
 .menu-content {
+    position: relative;
+    width: 470px;
+    padding: 48px;
     text-align: center;
-    padding: 50px;
+    border: 1px solid #00d9ff66;
+    background: #061522d9;
+    box-shadow: 0 0 70px #00c8ff22;
 }
 
-.logo {
-    font-size: 76px;
-    font-weight: 700;
-    letter-spacing: 9px;
-    text-shadow: 0 5px 25px #000;
-}
-
-.logo span {
-    color: #c89a50;
-}
-
-.subtitle {
-    color: #b9aa91;
+.tag {
+    color: #00d9ff;
+    font-size: 11px;
     letter-spacing: 5px;
-    font-size: 14px;
-    margin-top: 10px;
+    margin-bottom: 15px;
+}
+
+h1 {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 38px;
+    font-weight: 900;
+    letter-spacing: 3px;
+}
+
+h1 span, .brand span {
+    color: #00d9ff;
+}
+
+.version {
+    color: #8ba9bb;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 10px;
+    letter-spacing: 4px;
+    margin-top: 12px;
 }
 
 .menu-line {
-    width: 180px;
-    height: 2px;
-    background: #b88c4a;
-    margin: 35px auto;
+    height: 1px;
+    background: #00d9ff;
+    margin: 32px 0;
+    box-shadow: 0 0 15px #00d9ff;
 }
 
-#playButton {
-    background: linear-gradient(135deg, #b68b4d, #79552b);
-    color: white;
-    border: 1px solid #d7b477;
-    padding: 15px 75px;
-    font-size: 23px;
-    font-family: inherit;
-    font-weight: 700;
-    letter-spacing: 5px;
+button {
+    min-width: 210px;
+    padding: 16px 25px;
+    border: 1px solid #00d9ff;
+    background: #00c8ed;
+    color: #00101a;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 2px;
     cursor: pointer;
-    transition: .25s;
+    transition: .2s;
+    margin: 6px;
 }
 
-#playButton:hover {
-    transform: scale(1.06);
-    filter: brightness(1.3);
+button:hover {
+    background: white;
+    box-shadow: 0 0 25px #00d9ff;
+    transform: scale(1.04);
 }
 
 .controls {
-    color: #aaa;
-    font-size: 14px;
+    margin-top: 28px;
+    color: #8caab9;
     line-height: 2;
-    margin-top: 35px;
+    font-size: 13px;
     letter-spacing: 2px;
 }
 
-.menu-version {
+.menu-footer {
     position: absolute;
-    bottom: 25px;
-    right: 30px;
-    color: #777;
-    font-size: 13px;
-    letter-spacing: 2px;
+    bottom: 24px;
+    color: #00d9ff;
+    letter-spacing: 4px;
+    font-size: 10px;
 }
 
 #hud {
     display: none;
     position: fixed;
     inset: 0;
+    z-index: 5;
     pointer-events: none;
-    color: white;
 }
 
 .top-bar {
+    position: absolute;
+    top: 0;
+    width: 100%;
+    height: 68px;
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    padding: 25px 35px;
-    background: linear-gradient(#0009, transparent);
-    font-size: 18px;
-    letter-spacing: 2px;
-    text-shadow: 0 2px 5px black;
+    justify-content: space-between;
+    padding: 0 35px;
+    background: linear-gradient(180deg, #020914ee, transparent);
+    border-bottom: 1px solid #00d9ff44;
 }
 
 .brand {
-    font-weight: 700;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 21px;
+    font-weight: 900;
 }
 
-.round {
-    color: #d4b078;
-}
-
-#score {
-    color: #ddd;
+#level, #score {
+    color: #00d9ff;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 11px;
+    letter-spacing: 2px;
 }
 
 #crosshair {
     position: absolute;
     left: 50%;
     top: 50%;
-    width: 20px;
-    height: 20px;
+    width: 24px;
+    height: 24px;
     transform: translate(-50%, -50%);
 }
 
-#crosshair span {
+#crosshair i {
     position: absolute;
-    background: #fff;
-    box-shadow: 0 0 3px black;
+    display: block;
+    background: #00eaff;
+    box-shadow: 0 0 7px #00d9ff;
 }
 
-#crosshair span:nth-child(1) {
+#crosshair i:nth-child(1) {
     width: 2px;
-    height: 6px;
-    left: 9px;
+    height: 7px;
     top: 0;
+    left: 11px;
 }
 
-#crosshair span:nth-child(2) {
+#crosshair i:nth-child(2) {
     width: 2px;
-    height: 6px;
-    left: 9px;
+    height: 7px;
     bottom: 0;
+    left: 11px;
 }
 
-#crosshair span:nth-child(3) {
-    width: 6px;
+#crosshair i:nth-child(3) {
+    width: 7px;
     height: 2px;
+    top: 11px;
     left: 0;
-    top: 9px;
 }
 
-#crosshair span:nth-child(4) {
-    width: 6px;
+#crosshair i:nth-child(4) {
+    width: 7px;
     height: 2px;
+    top: 11px;
     right: 0;
-    top: 9px;
+}
+
+.bottom-left, .bottom-right {
+    position: absolute;
+    bottom: 30px;
+    min-width: 195px;
+    padding: 15px 22px;
+    background: #041522dd;
+    border: 1px solid #00d9ff66;
 }
 
 .bottom-left {
-    position: absolute;
-    left: 35px;
-    bottom: 30px;
-    width: 190px;
+    left: 30px;
+}
+
+.bottom-right {
+    right: 30px;
+    text-align: right;
 }
 
 .hud-label {
-    color: #bba98d;
-    font-size: 12px;
-    letter-spacing: 3px;
+    color: #00d9ff;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 9px;
+    letter-spacing: 2px;
 }
 
 .health-container {
+    width: 160px;
     height: 7px;
-    width: 150px;
-    background: #333;
-    margin: 8px 0;
-    border: 1px solid #777;
+    background: #243846;
+    margin-top: 10px;
 }
 
 #healthBar {
-    height: 100%;
     width: 100%;
-    background: #d3ad62;
+    height: 100%;
+    background: #00e5a0;
+    box-shadow: 0 0 10px #00e5a0;
     transition: width .2s;
 }
 
 #health {
-    font-size: 28px;
-    font-weight: 700;
-}
-
-.bottom-right {
-    position: absolute;
-    right: 35px;
-    bottom: 28px;
-    text-align: right;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 23px;
+    margin-top: 5px;
 }
 
 .weapon-name {
-    color: #d9b46e;
-    font-size: 14px;
-    letter-spacing: 4px;
+    color: #00d9ff;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 12px;
 }
 
 .ammo-row {
-    font-size: 45px;
-    font-weight: 700;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 28px;
+    margin: 5px 0;
 }
 
 .reserve {
-    color: #999;
-    font-size: 22px;
+    color: #708b9b;
+    font-size: 17px;
 }
 
 #message {
     position: absolute;
-    top: 35%;
-    width: 100%;
-    text-align: center;
-    color: #e4bd76;
-    font-size: 35px;
-    font-weight: 700;
-    letter-spacing: 4px;
-    text-shadow: 0 3px 10px black;
+    top: 85px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #00eaff;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 13px;
+    letter-spacing: 3px;
+    text-shadow: 0 0 12px #00d9ff;
 }
 
 #hitMarker {
     position: absolute;
-    left: 50%;
     top: 50%;
+    left: 50%;
     transform: translate(-50%, -50%);
-    font-size: 30px;
     color: white;
+    font-size: 36px;
     opacity: 0;
-    text-shadow: 0 0 6px black;
+}
 
-    #gameOver {
-    display: none;
-    position: fixed;
+#damageFlash {
+    position: absolute;
     inset: 0;
-    z-index: 30;
-    background: rgba(5, 7, 8, 0.92);
-    color: white;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
+    background: #ff002233;
+    opacity: 0;
+    transition: opacity .15s;
 }
 
-.gameover-content h1 {
-    font-size: 75px;
-    letter-spacing: 9px;
-    color: #d44b3f;
-    text-shadow: 0 0 25px #8b211b;
+#pauseScreen, #gameOver, #victory {
+    display: none;
+    gap: 18px;
+    background: #020711ee;
 }
 
-.gameover-content p {
-    color: #aaa;
-    letter-spacing: 5px;
-    margin: 15px 0 35px;
+#pauseScreen h2, #gameOver h2, #victory h2 {
+    font-family: 'Orbitron', sans-serif;
+    color: #00d9ff;
+    font-size: 28px;
+    letter-spacing: 3px;
+    text-shadow: 0 0 20px #00d9ff;
+    margin-bottom: 15px;
 }
 
-#restartButton {
-    padding: 15px 65px;
-    background: #a34b32;
-    color: white;
-    border: 1px solid #e18b61;
-    font-family: inherit;
-    font-size: 23px;
-    font-weight: bold;
-    letter-spacing: 4px;
-    cursor: pointer;
-    transition: .2s;
-}
+@media(max-width: 600px) {
+    .menu-content {
+        width: 92%;
+        padding: 25px;
+    }
 
-#restartButton:hover {
-    background: #d05b3e;
-    transform: scale(1.06);
-}
+    h1 {
+        font-size: 27px;
+    }
+
+    .top-bar {
+        padding: 0 10px;
+    }
+
+    #level, #score {
+        font-size: 8px;
+    }
+
+    .bottom-left {
+        left: 8px;
+    }
+
+    .bottom-right {
+        right: 8px;
+    }
 }

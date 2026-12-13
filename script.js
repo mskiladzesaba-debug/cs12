@@ -1,1354 +1,1129 @@
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
-import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
-
-// ==================================================
-// CLASSIC STRIKE 3D — TWO LEVEL UPDATE
-// ==================================================
+// ==========================================
+// CLASSIC STRIKE 2.0 - GAME ENGINE
+// ==========================================
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x91a4a0);
-scene.fog = new THREE.Fog(0x91a4a0, 35, 100);
+scene.background = new THREE.Color(0x061323);
+scene.fog = new THREE.FogExp2(0x061323, 0.008);
 
 const camera = new THREE.PerspectiveCamera(
-    75, innerWidth / innerHeight, 0.1, 150
+    75, innerWidth / innerHeight, 0.1, 300
 );
+
 camera.position.set(0, 1.7, 12);
-camera.rotation.order = "YXZ";
 scene.add(camera);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    powerPreference: 'high-performance'
+});
+
 renderer.setSize(innerWidth, innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.1;
+renderer.toneMappingExposure = 1.25;
 document.body.appendChild(renderer.domElement);
 
-// ==================================================
+const clock = new THREE.Clock();
+const raycaster = new THREE.Raycaster();
+
+const keys = {};
+
+let playing = false;
+let paused = false;
+let yaw = 0;
+let pitch = 0;
+let health = 100;
+let ammo = 30;
+let reserve = 90;
+let score = 0;
+let level = 1;
+let reloading = false;
+let lastShot = 0;
+let recoil = 0;
+let muzzleTimer = 0;
+let damageCooldown = 0;
+let gameTime = 0;
+
+const enemies = [];
+const worldObjects = [];
+const scenery = [];
+const effects = [];
+const bullets = [];
+
+const $ = id => document.getElementById(id);
+
+const menu = $('gameMenu');
+const hud = $('hud');
+const gameOverScreen = $('gameOver');
+const victoryScreen = $('victory');
+const pauseScreen = $('pauseScreen');
+
+const healthText = $('health');
+const healthBar = $('healthBar');
+const ammoText = $('ammo');
+const reserveText = $('reserve');
+const scoreText = $('score');
+const levelText = $('level');
+const message = $('message');
+const hitMarker = $('hitMarker');
+const damageFlash = $('damageFlash');
+
+const mats = {
+    ground: new THREE.MeshStandardMaterial({
+        color: 0x142a35, roughness: 0.9
+    }),
+    road: new THREE.MeshStandardMaterial({
+        color: 0x0b1722, roughness: 0.85
+    }),
+    concrete: new THREE.MeshStandardMaterial({
+        color: 0x445563, roughness: 0.7
+    }),
+    dark: new THREE.MeshStandardMaterial({
+        color: 0x101c29, metalness: 0.65, roughness: 0.35
+    }),
+    metal: new THREE.MeshStandardMaterial({
+        color: 0x728c9d, metalness: 0.85, roughness: 0.25
+    }),
+    glass: new THREE.MeshStandardMaterial({
+        color: 0x087c9e,
+        emissive: 0x003b55,
+        emissiveIntensity: 0.7,
+        metalness: 0.5,
+        roughness: 0.15
+    }),
+    blue: new THREE.MeshStandardMaterial({
+        color: 0x00bfff,
+        emissive: 0x0077ff,
+        emissiveIntensity: 2.5
+    }),
+    pink: new THREE.MeshStandardMaterial({
+        color: 0xff00cc,
+        emissive: 0xaa0066,
+        emissiveIntensity: 2
+    }),
+    enemy: new THREE.MeshStandardMaterial({
+        color: 0x263b4a, metalness: 0.55, roughness: 0.5
+    }),
+    red: new THREE.MeshStandardMaterial({
+        color: 0xff3344,
+        emissive: 0x660000,
+        emissiveIntensity: 1.5
+    }),
+    white: new THREE.MeshStandardMaterial({
+        color: 0xc5eaff,
+        emissive: 0x173c55,
+        emissiveIntensity: 0.4
+    })
+};
+
+// ==========================================
 // LIGHTING
-// ==================================================
+// ==========================================
 
-scene.add(new THREE.HemisphereLight(0xd5e4ff, 0x526044, 2));
+scene.add(new THREE.HemisphereLight(0x8bbdff, 0x172332, 1.5));
 
-const sun = new THREE.DirectionalLight(0xffe0ad, 2.5);
-sun.position.set(-20, 30, 15);
+const sun = new THREE.DirectionalLight(0x8ccfff, 2.2);
+sun.position.set(-25, 35, 15);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -70;
+sun.shadow.camera.right = 70;
+sun.shadow.camera.top = 70;
+sun.shadow.camera.bottom = -70;
 scene.add(sun);
 
-// ==================================================
-// MATERIALS
-// ==================================================
+const cityLight = new THREE.PointLight(0x008cff, 35, 70);
+cityLight.position.set(0, 9, 0);
+scene.add(cityLight);
 
-const mat = (color, roughness = 0.9, metalness = 0) =>
-    new THREE.MeshStandardMaterial({ color, roughness, metalness });
+const pinkLight = new THREE.PointLight(0xff00cc, 25, 50);
+pinkLight.position.set(20, 7, -20);
+scene.add(pinkLight);
 
-const grassMat = mat(0x54713d);
-const grassDark = mat(0x344c2c);
-const grassLight = mat(0x82964c);
-const dirtMat = mat(0x877354);
-const concrete = mat(0x858078);
-const wood = mat(0x79502f);
-const metal = mat(0x34393a, 0.45, 0.7);
-const rust = mat(0x884b2d, 0.85, 0.25);
-const black = mat(0x15191b, 0.5, 0.6);
-const glass = new THREE.MeshStandardMaterial({
-    color: 0x344d55,
-    metalness: 0.5,
-    roughness: 0.2
-});
+// ==========================================
+// OBJECT HELPERS
+// ==========================================
 
-const worldObjects = [];
-const scenery = new THREE.Group();
-scene.add(scenery);
-
-// ==================================================
-// HELPERS
-// ==================================================
-
-function box(parent, x, y, z, w, h, d, material, collision = false) {
+function box(x, y, z, sx, sy, sz, material, solid = true) {
     const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(w, h, d), material
+        new THREE.BoxGeometry(sx, sy, sz), material
     );
+
     mesh.position.set(x, y, z);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    parent.add(mesh);
 
-    if (collision) worldObjects.push(mesh);
+    scene.add(mesh);
+    scenery.push(mesh);
+
+    if (solid) worldObjects.push(mesh);
+
     return mesh;
 }
 
-function cylinder(parent, x, y, z, radius, height, material) {
+function neon(x, y, z, sx, sy, sz, material = mats.blue) {
+    return box(x, y, z, sx, sy, sz, material, false);
+}
+
+function cylinder(x, y, z, radius, height, material) {
     const mesh = new THREE.Mesh(
         new THREE.CylinderGeometry(radius, radius, height, 12),
         material
     );
+
     mesh.position.set(x, y, z);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    parent.add(mesh);
+
+    scene.add(mesh);
+    scenery.push(mesh);
+    worldObjects.push(mesh);
+
     return mesh;
 }
 
-function random(min, max) {
-    return min + Math.random() * (max - min);
-}
+// ==========================================
+// ENVIRONMENT
+// ==========================================
 
-// ==================================================
-// GROUND
-// ==================================================
+function createGround() {
+    box(0, -0.5, 0, 140, 1, 140, mats.ground, false);
 
-const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(100, 100),
-    grassMat
-);
-ground.rotation.x = -Math.PI / 2;
-ground.receiveShadow = true;
-scene.add(ground);
+    box(0, 0.02, 0, 13, 0.04, 140, mats.road, false);
+    neon(0, 0.05, 0, 0.12, 0.04, 140);
 
-const groundDecor = new THREE.Group();
-scene.add(groundDecor);
-
-function createGrass() {
-    for (let i = 0; i < 750; i++) {
-        const x = random(-23, 23);
-        const z = random(-23, 23);
-
-        // Keep the middle of the map relatively clear
-        if (Math.abs(x) < 2 && Math.abs(z) < 5) continue;
-
-        const blade = new THREE.Mesh(
-            new THREE.ConeGeometry(0.045, random(0.15, 0.35), 3),
-            Math.random() > 0.5 ? grassLight : grassDark
-        );
-
-        blade.position.set(x, 0.12, z);
-        blade.rotation.z = random(-0.3, 0.3);
-        groundDecor.add(blade);
+    for (let z = -65; z <= 65; z += 10) {
+        box(-7.8, 0.05, z, 0.12, 0.04, 3, mats.white, false);
+        box(7.8, 0.05, z, 0.12, 0.04, 3, mats.white, false);
     }
 }
 
-function createBush(x, z, scale = 1) {
-    const bush = new THREE.Group();
+function createBuilding(x, z, width, depth, height) {
+    box(x, height / 2, z, width, height, depth, mats.dark);
 
-    for (let i = 0; i < 7; i++) {
-        const leaf = new THREE.Mesh(
-            new THREE.SphereGeometry(random(0.25, 0.45), 8, 7),
-            Math.random() > 0.5 ? grassDark : grassLight
-        );
+    const front = z - depth / 2 - 0.06;
 
-        leaf.position.set(
-            random(-0.35, 0.35),
-            random(0.25, 0.65),
-            random(-0.35, 0.35)
-        );
-        leaf.scale.set(1.2, 0.8, 1);
-        leaf.castShadow = true;
-        bush.add(leaf);
+    for (let y = 3; y < height - 2; y += 4) {
+        neon(x, y, front, width * 0.85, 0.08, 0.08);
+
+        for (let wx = -width / 2 + 1.5; wx < width / 2 - 1; wx += 3) {
+            box(
+                x + wx, y + 1, front - 0.05,
+                1.5, 1.8, 0.08, mats.glass, false
+            );
+        }
     }
 
-    bush.position.set(x, 0, z);
-    bush.scale.setScalar(scale);
-    scenery.add(bush);
+    neon(x, height, z, width + 0.5, 0.14, depth + 0.5, mats.pink);
+
+    box(x, height + 1.5, z, 0.3, 3, 0.3, mats.metal, false);
+    neon(x, height + 3.1, z, 0.8, 0.1, 0.8);
 }
 
-// ==================================================
-// HILLS
-// ==================================================
+function createLamp(x, z) {
+    box(x, 3, z, 0.16, 6, 0.16, mats.metal, false);
+    neon(x, 6, z, 1.5, 0.12, 0.3);
 
-function createHill(x, z, sx, sy, sz) {
-    const hill = new THREE.Mesh(
-        new THREE.SphereGeometry(1, 16, 12),
-        grassDark
-    );
-
-    hill.position.set(x, sy * 0.3, z);
-    hill.scale.set(sx, sy, sz);
-    hill.receiveShadow = true;
-    hill.castShadow = true;
-    scenery.add(hill);
+    const light = new THREE.PointLight(0x00bbff, 8, 14);
+    light.position.set(x, 5.7, z);
+    scene.add(light);
+    scenery.push(light);
 }
 
-// ==================================================
-// BUILDINGS
-// ==================================================
-
-function createBuilding(x, z, w, h, d, color, rotation = 0) {
-    const group = new THREE.Group();
-
-    const buildingMat = mat(color);
-    box(group, 0, h / 2, 0, w, h, d, buildingMat, true);
-
-    // Roof
-    box(group, 0, h + 0.12, 0, w + 0.3, 0.24, d + 0.3, concrete);
-
-    // Windows
-    const windowMat = glass;
-
-    for (let i = -1; i <= 1; i++) {
-        box(
-            group, i * w * 0.27, h * 0.65, d / 2 + 0.012,
-            w * 0.16, h * 0.19, 0.035, windowMat
-        );
-
-        box(
-            group, i * w * 0.27, h * 0.65, -d / 2 - 0.012,
-            w * 0.16, h * 0.19, 0.035, windowMat
-        );
-    }
-
-    // Door
-    box(
-        group, w * 0.25, 1, d / 2 + 0.03,
-        0.8, 2, 0.06, wood
-    );
-
-    group.position.set(x, 0, z);
-    group.rotation.y = rotation;
-    scenery.add(group);
+function createCrate(x, z) {
+    box(x, 0.8, z, 1.5, 1.6, 1.5, mats.dark);
+    neon(x, 1.62, z, 1.55, 0.06, 1.55);
+    neon(x, 0.8, z - 0.76, 0.08, 1.5, 0.06);
 }
 
-function createWarehouse(x, z, color) {
-    const group = new THREE.Group();
+function createCar(x, z) {
+    box(x, 0.65, z, 4.2, 1, 2, mats.dark);
+    box(x, 1.3, z, 2.2, 0.75, 1.7, mats.glass);
 
-    box(group, 0, 2.5, 0, 9, 5, 7, mat(color), true);
+    neon(x, 0.45, z - 1.02, 3.2, 0.12, 0.08, mats.pink);
+    neon(x, 0.45, z + 1.02, 3.2, 0.12, 0.08);
 
-    // Roof beams
-    for (let i = -3; i <= 3; i += 2) {
-        box(group, i, 5.1, 0, 0.18, 0.2, 7.5, metal);
-    }
-
-    // Large doors
-    box(group, 0, 1.7, 3.55, 3.2, 3.4, 0.12, metal);
-
-    // Side windows
-    for (let i = -1; i <= 1; i++) {
-        box(group, i * 2.5, 3.8, 3.57, 1.1, 0.7, 0.06, glass);
-    }
-
-    group.position.set(x, 0, z);
-    scenery.add(group);
-}
-
-// ==================================================
-// BARRELS
-// ==================================================
-
-function createBarrel(x, z) {
-    const group = new THREE.Group();
-
-    const body = cylinder(group, 0, 0.55, 0, 0.36, 1.1, rust);
-
-    for (const y of [0.2, 0.85]) {
-        const ring = new THREE.Mesh(
-            new THREE.TorusGeometry(0.36, 0.035, 6, 16),
-            metal
-        );
-        ring.rotation.x = Math.PI / 2;
-        ring.position.y = y;
-        group.add(ring);
-    }
-
-    group.position.set(x, 0, z);
-    scenery.add(group);
-
-    worldObjects.push(body);
-}
-
-// ==================================================
-// CRATES
-// ==================================================
-
-function createCrate(x, z, size = 1.5) {
-    const group = new THREE.Group();
-
-    box(group, 0, size / 2, 0, size, size, size, wood, true);
-
-    for (let i = -1; i <= 1; i++) {
-        box(group, i * size * 0.3, size / 2, size / 2 + 0.012,
-            0.08, size * 0.9, 0.03, mat(0x4c3425));
-    }
-
-    group.position.set(x, 0, z);
-    scenery.add(group);
-}
-
-// ==================================================
-// BURNT CARS
-// ==================================================
-
-function createBurntCar(x, z, rotation = 0) {
-    const car = new THREE.Group();
-
-    const burntBody = mat(0x292c2b, 0.95, 0.25);
-    const burntRoof = mat(0x393a35);
-    const tireMat = mat(0x101112);
-    const rimMat = mat(0x66625a, 0.5, 0.8);
-
-    box(car, 0, 0.65, 0, 3.7, 0.75, 1.8, burntBody);
-    box(car, 0, 1.22, -0.1, 2, 0.65, 1.55, burntRoof);
-
-    // Windows
-    box(car, 0, 1.25, 0.69, 1.6, 0.42, 0.04, glass);
-    box(car, 0, 1.25, -0.69, 1.6, 0.42, 0.04, glass);
-
-    // Wheels
     for (const side of [-1, 1]) {
         for (const front of [-1, 1]) {
-            const tire = cylinder(
-                car,
-                front * 1.15, 0.42, side * 0.91,
-                0.38, 0.2, tireMat
+            const wheel = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.42, 0.42, 0.25, 12),
+                mats.dark
             );
-            tire.rotation.x = Math.PI / 2;
 
-            const rim = cylinder(
-                car,
-                front * 1.15, 0.42, side * 1.03,
-                0.17, 0.22, rimMat
+            wheel.rotation.z = Math.PI / 2;
+            wheel.position.set(
+                x + front * 1.25, 0.4, z + side * 1.05
             );
-            rim.rotation.x = Math.PI / 2;
+
+            scene.add(wheel);
+            scenery.push(wheel);
         }
     }
-
-    // Damaged hood
-    box(car, 0, 1.08, 0.85, 1.3, 0.08, 0.6, burntBody);
-
-    car.position.set(x, 0, z);
-    car.rotation.y = rotation;
-    scenery.add(car);
-
-    // Invisible simple collision box
-    const collision = new THREE.Mesh(
-        new THREE.BoxGeometry(3.9, 1.7, 2),
-        new THREE.MeshBasicMaterial({ visible: false })
-    );
-    collision.position.set(x, 0.85, z);
-    collision.rotation.y = rotation;
-    scenery.add(collision);
-    worldObjects.push(collision);
 }
 
-// ==================================================
-// FENCES
-// ==================================================
-
-function createFence(x, z, length, rotation = 0) {
-    const group = new THREE.Group();
-
-    box(group, 0, 0.75, 0, length, 1.5, 0.12, wood, true);
-
-    for (let i = 0; i <= length; i += 1.5) {
-        box(group, -length / 2 + i, 0.75, 0, 0.13, 1.8, 0.2, wood);
+function createStreetProps() {
+    for (let z = -50; z <= 50; z += 20) {
+        createLamp(-9, z);
+        createLamp(9, z);
     }
 
-    group.position.set(x, 0, z);
-    group.rotation.y = rotation;
-    scenery.add(group);
+    createCar(-4, -18);
+    createCar(4, 20);
+
+    createCrate(-4, 5);
+    createCrate(4, -7);
+    createCrate(5, 32);
+    createCrate(-5, -33);
+
+    for (let x = -45; x <= 45; x += 15) {
+        box(x, 1, -55, 3, 2, 3, mats.dark);
+        neon(x, 2.1, -56.6, 2.5, 0.1, 0.1);
+    }
 }
 
-// ==================================================
-// LEVEL GENERATION
-// ==================================================
+function buildCity() {
+    createGround();
 
-let currentLevel = 1;
-let levelTransition = false;
-
-function clearMap() {
-    while (scenery.children.length) {
-        scenery.remove(scenery.children[0]);
-    }
-
-    while (groundDecor.children.length) {
-        groundDecor.remove(groundDecor.children[0]);
-    }
-
-    worldObjects.length = 0;
-}
-
-function buildLevelOne() {
-    clearMap();
-    scene.background.set(0x91a4a0);
-    scene.fog.color.set(0x91a4a0);
-    ground.material = grassMat;
-
-    createGrass();
-
-    // City buildings
-    createBuilding(-12, -12, 9, 5, 8, 0x9a7655);
-    createBuilding(12, -14, 9, 6, 8, 0x8b8a79);
-    createBuilding(-15, 10, 7, 4, 7, 0x9b6848);
-    createBuilding(15, 11, 8, 5, 7, 0x7d8274);
-
-    // Small warehouse
-    createWarehouse(0, -20, 0x77756a);
-
-    // Cars
-    createBurntCar(-5, 4, 0.35);
-    createBurntCar(8, -5, -0.5);
-    createBurntCar(-17, -3, 1.2);
-
-    // Barrels and crates
-    createBarrel(-7, -7);
-    createBarrel(-6, -7);
-    createBarrel(9, 8);
-    createBarrel(10, 8);
-
-    createCrate(4, 5);
-    createCrate(5.8, 5);
-    createCrate(-10, 15);
-
-    // Bushes
-    for (const [x, z] of [
-        [-20, -18], [20, -18], [-21, 18],
-        [20, 18], [-8, 20], [8, 20],
-        [-20, 3], [20, 3], [-3, -15], [4, 16]
-    ]) createBush(x, z, random(0.8, 1.4));
-
-    // Hills
-    createHill(-23, -10, 5, 2.5, 8);
-    createHill(23, 12, 5, 2.4, 8);
-
-    createFence(-3, 10, 8, 0);
-    createFence(7, -10, 7, Math.PI / 2);
-}
-
-function buildLevelTwo() {
-    clearMap();
-    scene.background.set(0x87958e);
-    scene.fog.color.set(0x87958e);
-    ground.material = mat(0x626d50);
-
-    createGrass();
-
-    // Industrial buildings
-    createWarehouse(-13, -15, 0x68736f);
-    createWarehouse(13, -15, 0x74736b);
-    createBuilding(-17, 12, 7, 5, 8, 0x777b70);
-    createBuilding(17, 12, 7, 5, 8, 0x777b70);
-
-    // Containers
-    const containerColors = [
-        mat(0x9b4835), mat(0x465d68), mat(0x777b4c)
-    ];
-
-    box(scenery, -7, 1.4, -12, 8, 2.8, 2.5, containerColors[0], true);
-    box(scenery, 7, 1.4, -12, 8, 2.8, 2.5, containerColors[1], true);
-    box(scenery, -7, 1.4, 13, 8, 2.8, 2.5, containerColors[2], true);
-    box(scenery, 7, 1.4, 13, 8, 2.8, 2.5, containerColors[0], true);
-
-    // Container ribs
-    for (const x of [-7, 7]) {
-        for (let z = -13; z <= 14; z += 1.5) {
-            box(scenery, x, 1.4, z, 0.08, 2.7, 0.08, metal);
-        }
-    }
-
-    // More abandoned cars
-    createBurntCar(-18, 0, 0.4);
-    createBurntCar(17, -1, -0.3);
-
-    // Industrial clutter
-    for (const [x, z] of [
-        [-10, 5], [-9, 5], [10, 6],
-        [11, 6], [0, -8], [2, -8]
-    ]) {
-        createBarrel(x, z);
-    }
-
-    createCrate(-3, 5, 1.8);
-    createCrate(3, 5, 1.8);
-    createCrate(0, 17, 1.5);
-
-    // Pipes
     for (let i = -2; i <= 2; i++) {
-        const pipe = cylinder(
-            scenery, -22, 2 + i * 0.65, i * 1.4,
-            0.2, 8, metal
-        );
-        pipe.rotation.z = Math.PI / 2;
+        createBuilding(-23, i * 22, 13, 14, 20 + Math.random() * 15);
+        createBuilding(23, i * 22, 13, 14, 22 + Math.random() * 16);
     }
 
-    // Vegetation
-    for (const [x, z] of [
-        [-22, -20], [22, -20], [-22, 20],
-        [22, 20], [-5, 20], [5, 20],
-        [-20, 7], [20, 7]
-    ]) createBush(x, z, 1.2);
+    createBuilding(-12, -36, 12, 12, 30);
+    createBuilding(12, -36, 12, 12, 26);
+    createBuilding(-12, 36, 12, 12, 25);
+    createBuilding(12, 36, 12, 12, 32);
 
-    createHill(-24, 0, 4, 2, 10);
-    createHill(24, 0, 4, 2, 10);
+    createStreetProps();
 }
 
-// ==================================================
-// PLAYER WEAPON
-// ==================================================
+function buildIndustrial() {
+    createGround();
 
-const weapon = new THREE.Group();
-const recoilGroup = new THREE.Group();
-const gun = new THREE.Group();
+    for (let x = -30; x <= 30; x += 15) {
+        box(x, 4, -35, 10, 8, 8, mats.dark);
+        neon(x, 8.1, -35, 10, 0.15, 8, mats.pink);
 
-camera.add(weapon);
-weapon.add(recoilGroup);
-recoilGroup.add(gun);
-
-const gunMetal = mat(0x252a2d, 0.3, 0.85);
-const gunBlack = mat(0x111416, 0.5, 0.6);
-const gunWood = mat(0x78482b, 0.8);
-
-function gunPart(parent, x, y, z, w, h, d, material) {
-    const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(w, h, d), material
-    );
-    mesh.position.set(x, y, z);
-    mesh.castShadow = true;
-    parent.add(mesh);
-    return mesh;
-}
-
-gunPart(gun, 0, 0, 0, 0.19, 0.19, 0.58, gunMetal);
-gunPart(gun, 0, 0.1, 0, 0.16, 0.07, 0.55, gunBlack);
-
-// Barrel
-const barrel = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.035, 0.035, 0.75, 14),
-    gunMetal
-);
-barrel.rotation.x = Math.PI / 2;
-barrel.position.set(0, 0.02, -0.65);
-gun.add(barrel);
-
-// Muzzle
-const muzzle = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.05, 0.05, 0.09, 12),
-    gunBlack
-);
-muzzle.rotation.x = Math.PI / 2;
-muzzle.position.set(0, 0.02, -1.04);
-gun.add(muzzle);
-
-// Handguard and stock
-gunPart(gun, 0, 0.01, -0.38, 0.16, 0.15, 0.42, gunWood);
-gunPart(gun, 0, -0.01, 0.47, 0.14, 0.16, 0.43, gunWood);
-gunPart(gun, 0, -0.01, 0.7, 0.15, 0.17, 0.07, gunBlack);
-
-// Magazine
-const magazine = new THREE.Group();
-magazine.position.set(0, -0.22, 0.04);
-gun.add(magazine);
-
-gunPart(magazine, 0, 0, 0, 0.13, 0.34, 0.17, gunBlack);
-
-// Grip
-gunPart(gun, 0, -0.18, 0.2, 0.11, 0.23, 0.13, gunWood);
-
-// Sights
-gunPart(gun, 0, 0.13, -0.86, 0.05, 0.1, 0.06, gunBlack);
-gunPart(gun, 0, 0.16, -0.08, 0.08, 0.08, 0.1, gunBlack);
-
-weapon.position.set(0.39, -0.34, -0.68);
-
-// ==================================================
-// MUZZLE FLASH
-// ==================================================
-
-const flash = new THREE.Group();
-gun.add(flash);
-flash.position.set(0, 0.02, -1.12);
-
-const flashCore = new THREE.Mesh(
-    new THREE.SphereGeometry(0.1, 10, 10),
-    new THREE.MeshBasicMaterial({ color: 0xffe3a0 })
-);
-flash.add(flashCore);
-
-const flashCone = new THREE.Mesh(
-    new THREE.ConeGeometry(0.12, 0.42, 8),
-    new THREE.MeshBasicMaterial({
-        color: 0xff982d,
-        transparent: true,
-        opacity: 0.85
-    })
-);
-flashCone.rotation.x = -Math.PI / 2;
-flashCone.position.z = -0.2;
-flash.add(flashCone);
-flash.visible = false;
-
-const flashLight = new THREE.PointLight(0xffa43c, 0, 5);
-flashLight.position.set(0, 0.05, -1.1);
-gun.add(flashLight);
-
-// ==================================================
-// PARTICLES AND TRACERS
-// ==================================================
-
-const particles = [];
-const tracers = [];
-
-function particle(position, velocity, color, life = 0.4, size = 1) {
-    const mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.025, 5, 5),
-        new THREE.MeshBasicMaterial({
-            color,
-            transparent: true
-        })
-    );
-
-    mesh.position.copy(position);
-    mesh.scale.setScalar(size);
-    scene.add(mesh);
-
-    particles.push({
-        mesh, velocity: velocity.clone(),
-        life, maxLife: life
-    });
-}
-
-function tracer(start, end, color = 0xffd28a) {
-    const line = new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints([start, end]),
-        new THREE.LineBasicMaterial({
-            color, transparent: true, opacity: 0.9
-        })
-    );
-
-    scene.add(line);
-    tracers.push({ line, life: 0.1 });
-}
-
-function updateEffects(dt) {
-    for (let i = particles.length - 1; i >= 0; i--) {
-        const p = particles[i];
-        p.life -= dt;
-        p.mesh.position.addScaledVector(p.velocity, dt);
-        p.velocity.y -= 2 * dt;
-        p.mesh.material.opacity = Math.max(0, p.life / p.maxLife);
-
-        if (p.life <= 0) {
-            scene.remove(p.mesh);
-            p.mesh.geometry.dispose();
-            p.mesh.material.dispose();
-            particles.splice(i, 1);
-        }
+        box(x, 4, 35, 10, 8, 8, mats.dark);
+        neon(x, 8.1, 35, 10, 0.15, 8);
     }
 
-    for (let i = tracers.length - 1; i >= 0; i--) {
-        const t = tracers[i];
-        t.life -= dt;
-        t.line.material.opacity = Math.max(0, t.life / 0.1);
+    for (let i = 0; i < 12; i++) {
+        const x = (Math.random() - 0.5) * 60;
+        const z = (Math.random() - 0.5) * 65;
 
-        if (t.life <= 0) {
-            scene.remove(t.line);
-            t.line.geometry.dispose();
-            t.line.material.dispose();
-            tracers.splice(i, 1);
-        }
+        if (Math.abs(x) > 10) createCrate(x, z);
     }
+
+    createStreetProps();
 }
 
-// ==================================================
-// SHELL CASINGS
-// ==================================================
-
-const casings = [];
-
-function ejectCasing() {
-    const casing = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.018, 0.018, 0.075, 8),
-        mat(0xc69a42, 0.25, 0.9)
-    );
-
-    const pos = new THREE.Vector3(0.18, 0.08, -0.8);
-    gun.localToWorld(pos);
-    casing.position.copy(pos);
-    scene.add(casing);
-
-    casings.push({
-        mesh: casing,
-        velocity: new THREE.Vector3(1.8, 1.5, 0.3),
-        life: 3
-    });
-}
-
-function updateCasings(dt) {
-    for (let i = casings.length - 1; i >= 0; i--) {
-        const c = casings[i];
-        c.life -= dt;
-        c.velocity.y -= 6 * dt;
-        c.mesh.position.addScaledVector(c.velocity, dt);
-
-        c.mesh.rotation.x += 8 * dt;
-        c.mesh.rotation.z += 6 * dt;
-
-        if (c.mesh.position.y < 0.05) {
-            c.mesh.position.y = 0.05;
-            c.velocity.y *= -0.25;
-            c.velocity.x *= 0.7;
-            c.velocity.z *= 0.7;
-        }
-
-        if (c.life <= 0) {
-            scene.remove(c.mesh);
-            c.mesh.geometry.dispose();
-            c.mesh.material.dispose();
-            casings.splice(i, 1);
-        }
-    }
-}
-
-// ==================================================
-// ENEMIES
-// ==================================================
-
-const enemies = [];
+// ==========================================
+// ENEMY SYSTEM
+// ==========================================
 
 function createEnemy(x, z) {
-    const enemy = new THREE.Group();
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
 
-    const uniform = mat(0x394d3d);
-    const pants = mat(0x282e2b);
-    const skin = mat(0xb78360);
-
-    const body = new THREE.Mesh(
-        new THREE.BoxGeometry(0.65, 0.85, 0.38), uniform
+    const enemyBody = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.38, 0.8, 5, 8),
+        mats.enemy
     );
-    body.position.y = 1.05;
-    enemy.add(body);
+
+    enemyBody.position.y = 1.25;
+    enemyBody.castShadow = true;
+    group.add(enemyBody);
 
     const head = new THREE.Mesh(
-        new THREE.SphereGeometry(0.23, 16, 16), skin
+        new THREE.SphereGeometry(0.28, 12, 12),
+        mats.metal
     );
-    head.position.y = 1.68;
-    enemy.add(head);
+
+    head.position.y = 2.05;
+    group.add(head);
 
     const helmet = new THREE.Mesh(
-        new THREE.SphereGeometry(0.245, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2),
-        uniform
+        new THREE.SphereGeometry(0.32, 12, 8),
+        mats.dark
     );
-    helmet.position.y = 1.79;
-    enemy.add(helmet);
+
+    helmet.position.y = 2.2;
+    group.add(helmet);
+
+    const visor = new THREE.Mesh(
+        new THREE.BoxGeometry(0.4, 0.09, 0.12),
+        mats.red
+    );
+
+    visor.position.set(0, 2.05, 0.25);
+    group.add(visor);
+
+    const vest = new THREE.Mesh(
+        new THREE.BoxGeometry(0.72, 0.65, 0.42),
+        mats.dark
+    );
+
+    vest.position.set(0, 1.35, 0);
+    group.add(vest);
+
+    const legs = [];
+    const arms = [];
 
     for (const side of [-1, 1]) {
         const leg = new THREE.Mesh(
-            new THREE.BoxGeometry(0.23, 0.75, 0.25), pants
+            new THREE.BoxGeometry(0.22, 0.8, 0.24),
+            mats.dark
         );
-        leg.position.set(side * 0.18, 0.38, 0);
-        enemy.add(leg);
+
+        leg.position.set(side * 0.19, 0.42, 0);
+        group.add(leg);
+        legs.push(leg);
 
         const arm = new THREE.Mesh(
-            new THREE.BoxGeometry(0.19, 0.65, 0.2), uniform
+            new THREE.BoxGeometry(0.19, 0.7, 0.2),
+            mats.enemy
         );
-        arm.position.set(side * 0.42, 1.12, -0.12);
-        arm.rotation.x = -0.45;
-        enemy.add(arm);
+
+        arm.position.set(side * 0.47, 1.4, -0.05);
+        group.add(arm);
+        arms.push(arm);
     }
 
-    // Enemy weapon
-    const enemyGun = new THREE.Group();
-
-    const receiver = new THREE.Mesh(
-        new THREE.BoxGeometry(0.13, 0.13, 0.42), gunMetal
+    const gun = new THREE.Mesh(
+        new THREE.BoxGeometry(0.65, 0.13, 0.2),
+        mats.dark
     );
-    enemyGun.add(receiver);
 
-    const enemyBarrel = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.025, 0.025, 0.45, 8),
-        gunBlack
+    gun.position.set(0.38, 1.45, 0.35);
+    group.add(gun);
+
+    const barrel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.04, 0.04, 0.62, 10),
+        mats.metal
     );
-    enemyBarrel.rotation.x = Math.PI / 2;
-    enemyBarrel.position.z = -0.4;
-    enemyGun.add(enemyBarrel);
 
-    gunPart(enemyGun, 0, 0, 0.28, 0.1, 0.12, 0.25, gunWood);
-    gunPart(enemyGun, 0, -0.15, 0, 0.1, 0.22, 0.12, gunBlack);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0.38, 1.45, 0.76);
+    group.add(barrel);
 
-    enemyGun.position.set(0.3, 1.1, -0.38);
-    enemy.add(enemyGun);
+    const gunSight = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.08, 0.12),
+        mats.red
+    );
+    gunSight.position.set(0.38, 1.56, 0.24);
+    group.add(gunSight);
 
-    enemy.position.set(x, 0, z);
-    scene.add(enemy);
+    const parts = [enemyBody, head, helmet, visor, vest, gun, barrel, gunSight, ...legs, ...arms];
+
+    parts.forEach(part => {
+        part.userData.enemyGroup = group;
+        part.castShadow = true;
+    });
+
+    scene.add(group);
 
     enemies.push({
-        group: enemy,
-        health: 100,
+        group,
+        hp: 100,
+        speed: 1.5 + Math.random() * 0.6,
+        lastAttack: 0,
+        legs,
+        arms,
+        phase: Math.random() * 5,
         alive: true,
-        cooldown: random(0.5, 1.8),
-        speed: random(1.1, 1.6)
+        attackCooldown: 1.4 + Math.random()
     });
 }
 
-// ==================================================
-// LEVELS
-// ==================================================
+function spawnEnemies() {
+    const positions = level === 1
+        ? [
+            [-28, -28], [28, -28], [-29, 0],
+            [29, 0], [0, -45]
+        ]
+        : [
+            [-30, -30], [30, -30], [-30, 0],
+            [30, 0], [-25, 30], [25, 30],
+            [0, -45], [0, 45]
+        ];
 
-function spawnEnemies(count) {
-    const positions = [
-        [-10, -5],
-        [-5, -10],
-        [5, -10],
-        [10, -5],
-        [-10, 5],
-        [-5, 10],
-        [5, 10],
-        [10, 5]
-    ];
-
-    for (let i = 0; i < count; i++) {
-        const [x, z] = positions[i];
+    for (const [x, z] of positions) {
         createEnemy(x, z);
     }
 }
 
+// ==========================================
+// PLAYER WEAPON
+// ==========================================
 
-function startLevel(level) {
-    currentLevel = level;
-    levelTransition = false;
+function createGun() {
+    const gun = new THREE.Group();
+
+    camera.add(gun);
+    gun.position.set(0.38, -0.35, -0.7);
+
+    const body = new THREE.Mesh(
+        new THREE.BoxGeometry(0.2, 0.22, 0.85),
+        mats.dark
+    );
+
+    gun.add(body);
+
+    const barrel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.045, 0.045, 0.8, 12),
+        mats.metal
+    );
+
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 0.04, -0.55);
+    gun.add(barrel);
+
+    const grip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 0.35, 0.2),
+        mats.dark
+    );
+
+    grip.position.set(0, -0.24, 0.12);
+    grip.rotation.x = -0.15;
+    gun.add(grip);
+
+    const sight = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.13, 0.14),
+        mats.blue
+    );
+
+    sight.position.set(0, 0.16, -0.15);
+    gun.add(sight);
+
+    const magazine = new THREE.Mesh(
+        new THREE.BoxGeometry(0.13, 0.35, 0.2),
+        mats.metal
+    );
+
+    magazine.position.set(0, -0.25, -0.12);
+    gun.add(magazine);
+
+    const flash = new THREE.PointLight(0x00ccff, 0, 5);
+    flash.position.set(0, 0, -1);
+    gun.add(flash);
+
+    const flashMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.12, 8, 8),
+        mats.blue
+    );
+
+    flashMesh.position.set(0, 0, -1);
+    flashMesh.visible = false;
+    gun.add(flashMesh);
+
+    gun.userData.flash = flash;
+    gun.userData.flashMesh = flashMesh;
+    gun.userData.magazine = magazine;
+    gun.userData.baseY = -0.35;
+
+    return gun;
+}
+
+const gun = createGun();
+
+// ==========================================
+// EFFECTS
+// ==========================================
+
+function createTracer(start, end, color = 0x00d9ff) {
+    const geometry = new THREE.BufferGeometry().setFromPoints([
+        start, end
+    ]);
+
+    const material = new THREE.LineBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 1,
+        depthWrite: false
+    });
+
+    const line = new THREE.Line(geometry, material);
+    scene.add(line);
+
+    effects.push({
+        object: line,
+        life: 0.16,
+        maxLife: 0.16
+    });
+}
+
+function createImpact(position) {
+    const material = new THREE.MeshBasicMaterial({
+        color: 0x00d9ff
+    });
+
+    const particle = new THREE.Mesh(
+        new THREE.SphereGeometry(0.08, 6, 6),
+        material
+    );
+
+    particle.position.copy(position);
+    scene.add(particle);
+
+    effects.push({
+        object: particle,
+        life: 0.3,
+        maxLife: 0.3
+    });
+}
+
+function updateEffects(dt) {
+    for (let i = effects.length - 1; i >= 0; i--) {
+        const effect = effects[i];
+
+        effect.life -= dt;
+
+        if (effect.object.material) {
+            effect.object.material.opacity = Math.max(
+                0, effect.life / effect.maxLife
+            );
+        }
+
+        if (effect.life <= 0) {
+            scene.remove(effect.object);
+            effect.object.geometry?.dispose();
+            effect.object.material?.dispose();
+            effects.splice(i, 1);
+        }
+    }
+}
+
+// ==========================================
+// HUD
+// ==========================================
+
+function updateHUD() {
+    healthText.textContent = Math.max(0, Math.ceil(health));
+    healthBar.style.width = Math.max(0, health) + '%';
+
+    ammoText.textContent = ammo;
+    reserveText.textContent = reserve;
+
+    scoreText.textContent =
+        `ENEMIES ${score} / ${level === 1 ? 5 : 8}`;
+
+    levelText.textContent = `SECTOR 0${level}`;
+}
+
+let messageTimer = 0;
+
+function showMessage(text) {
+    message.textContent = text;
+    message.style.opacity = 1;
+    messageTimer = 2;
+}
+
+// ==========================================
+// LEVEL MANAGEMENT
+// ==========================================
+
+function clearLevel() {
+    for (const item of scenery) {
+        scene.remove(item);
+        if (item.geometry) item.geometry.dispose();
+    }
+
+    scenery.length = 0;
+    worldObjects.length = 0;
+
+    for (const enemy of enemies) {
+        scene.remove(enemy.group);
+    }
+
+    enemies.length = 0;
+
+    for (const effect of effects) {
+        scene.remove(effect.object);
+    }
+
+    effects.length = 0;
+}
+
+function startLevel() {
+    clearLevel();
 
     if (level === 1) {
-        buildLevelOne();
-        spawnEnemies(5);
-        showMessage("LEVEL 1 — ABANDONED TOWN");
+        buildCity();
     } else {
-        buildLevelTwo();
-        spawnEnemies(8);
-        showMessage("LEVEL 2 — INDUSTRIAL ZONE");
+        buildIndustrial();
     }
+
+    spawnEnemies();
 
     camera.position.set(0, 1.7, 12);
     yaw = 0;
     pitch = 0;
     camera.rotation.set(0, 0, 0);
+
+    score = 0;
     updateHUD();
 }
 
-// ==================================================
-// HUD
-// ==================================================
-
-const $ = id => document.getElementById(id);
-
-let health = 100;
-let ammo = 30;
-let reserve = 90;
-let score = 0;
-let gameStarted = false;
-let reloading = false;
-
-function updateHUD() {
-    if ($("health")) $("health").textContent = health;
-    if ($("ammo")) $("ammo").textContent = ammo;
-    if ($("reserve")) $("reserve").textContent = reserve;
-    if ($("healthBar")) $("healthBar").style.width = health + "%";
-
-    if ($("score")) {
-        const total = currentLevel === 1 ? 5 : 8;
-        $("score").textContent = `LEVEL ${currentLevel} — ${score} / ${total}`;
-    }
-
-    const round = document.querySelector(".round");
-    if (round) round.textContent = `ROUND ${currentLevel}`;
-}
-
-let messageTimer;
-
-function showMessage(text) {
-    const element = $("message");
-    if (!element) return;
-
-    element.textContent = text;
-    element.style.opacity = "1";
-
-    clearTimeout(messageTimer);
-    messageTimer = setTimeout(() => {
-        element.style.opacity = "0";
-    }, 1800);
-}
-
-// ==================================================
-// PLAYER MOVEMENT
-// ==================================================
-
-const keys = {};
-let yaw = 0;
-let pitch = 0;
-const clock = new THREE.Clock();
-
-document.addEventListener("keydown", e => {
-    keys[e.code] = true;
-    if (e.code === "KeyR") reload();
-});
-
-document.addEventListener("keyup", e => {
-    keys[e.code] = false;
-});
-
-document.addEventListener("mousemove", e => {
-    if (!gameStarted || document.pointerLockElement !== renderer.domElement) return;
-
-    yaw -= e.movementX * 0.002;
-    pitch -= e.movementY * 0.002;
-    pitch = THREE.MathUtils.clamp(pitch, -1.45, 1.45);
-    camera.rotation.set(pitch, yaw, 0);
-});
-
-function movePlayer(dt) {
-    const direction = new THREE.Vector3();
-
-    if (keys.KeyW) direction.z -= 1;
-    if (keys.KeyS) direction.z += 1;
-    if (keys.KeyA) direction.x -= 1;
-    if (keys.KeyD) direction.x += 1;
-
-    if (!direction.lengthSq()) return;
-
-    direction.normalize();
-    direction.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
-
-    const next = camera.position.clone();
-    next.x += direction.x * 5 * dt;
-    next.z += direction.z * 5 * dt;
-
-    const playerBox = new THREE.Box3().setFromCenterAndSize(
-        new THREE.Vector3(next.x, 1, next.z),
-        new THREE.Vector3(0.65, 1.8, 0.65)
-    );
-
-    let blocked = false;
-
-    for (const object of worldObjects) {
-        if (new THREE.Box3().setFromObject(object).intersectsBox(playerBox)) {
-            blocked = true;
-            break;
-        }
-    }
-
-    if (!blocked) {
-        camera.position.x = next.x;
-        camera.position.z = next.z;
-    }
-}
-
-// ==================================================
-// SHOOTING
-// ==================================================
-
-const raycaster = new THREE.Raycaster();
-const center = new THREE.Vector2(0, 0);
-
-let recoil = 0;
-let flashTime = 0;
-let shotCooldown = 0;
-
-function shoot() {
-    if (!gameStarted || reloading || shotCooldown > 0) return;
-
-    if (ammo <= 0) {
-        showMessage("PRESS R TO RELOAD");
-        return;
-    }
-
-    ammo--;
-    shotCooldown = 0.12;
-    recoil = 1;
-    flashTime = 0.065;
-    updateHUD();
-
-    camera.rotation.x = THREE.MathUtils.clamp(
-        camera.rotation.x + 0.008, -1.45, 1.45
-    );
-
-    raycaster.setFromCamera(center, camera);
-
-    const targets = [];
-    for (const enemy of enemies) {
-        if (enemy.alive) {
-            enemy.group.traverse(child => {
-                if (child.isMesh) targets.push(child);
-            });
-        }
-    }
-
-    const hits = raycaster.intersectObjects(targets, false);
-    const start = camera.position.clone();
-    let end = start.clone().addScaledVector(raycaster.ray.direction, 55);
-
-    if (hits.length && hits[0].distance < 60) {
-        end = hits[0].point.clone();
-
-        const target = enemies.find(enemy => {
-            let found = false;
-            enemy.group.traverse(child => {
-                if (child === hits[0].object) found = true;
-            });
-            return found;
-        });
-
-        if (target && target.alive) {
-            target.health -= 34;
-
-            if ($("hitMarker")) {
-                $("hitMarker").style.opacity = "1";
-                setTimeout(() => $("hitMarker").style.opacity = "0", 120);
-            }
-
-            if (target.health <= 0) {
-                target.alive = false;
-                scene.remove(target.group);
-                score++;
-                updateHUD();
-
-                if (enemies.every(e => !e.alive)) {
-                    completeLevel();
-                }
-            }
-        }
-    }
-
-    tracer(start, end);
-
-    const smokePos = new THREE.Vector3(0, 0.02, -1.1);
-    gun.localToWorld(smokePos);
-
-    for (let i = 0; i < 5; i++) {
-        particle(
-            smokePos,
-            new THREE.Vector3(
-                random(-0.6, 0.6),
-                random(0.1, 0.8),
-                random(-1.5, -0.2)
-            ),
-            0xb9b9ad, 0.4, 1.3
-        );
-    }
-
-    ejectCasing();
-}
-
-renderer.domElement.addEventListener("click", () => {
-    if (!gameStarted) return;
-
-    if (document.pointerLockElement !== renderer.domElement) {
-        renderer.domElement.requestPointerLock();
-    } else {
-        shoot();
-    }
-});
-
-// ==================================================
-// RELOAD ANIMATION
-// ==================================================
-
-let reloadTime = 0;
-const reloadDuration = 2.1;
-
-function reload() {
-    if (!gameStarted || reloading || ammo === 30 || reserve <= 0) return;
-
-    reloading = true;
-    reloadTime = 0;
-    showMessage("RELOADING...");
-}
-
-function updateWeapon(dt) {
-    recoil = THREE.MathUtils.damp(recoil, 0, 12, dt);
-
-    recoilGroup.position.z = recoil * 0.18;
-    recoilGroup.rotation.x = -recoil * 0.25;
-
-    if (flashTime > 0) {
-        flashTime -= dt;
-        flash.visible = true;
-        flashLight.intensity = 5;
-    } else {
-        flash.visible = false;
-        flashLight.intensity = 0;
-    }
-
-    const t = performance.now() * 0.001;
-
-    if (!reloading) {
-        weapon.position.y = -0.34 + Math.sin(t * 2) * 0.004;
-        return;
-    }
-
-    reloadTime += dt;
-    const p = reloadTime / reloadDuration;
-
-    if (p < 0.2) {
-        weapon.position.y = THREE.MathUtils.lerp(-0.34, -0.72, p / 0.2);
-        weapon.rotation.x = THREE.MathUtils.lerp(0, -0.35, p / 0.2);
-    } else if (p < 0.42) {
-        const q = (p - 0.2) / 0.22;
-        magazine.position.y = THREE.MathUtils.lerp(-0.22, -0.75, q);
-        magazine.rotation.x = q * 0.4;
-    } else if (p < 0.65) {
-        const q = (p - 0.42) / 0.23;
-        magazine.position.y = THREE.MathUtils.lerp(-0.75, -0.22, q);
-        magazine.rotation.x = THREE.MathUtils.lerp(0.4, 0, q);
-    } else {
-        const q = (p - 0.65) / 0.35;
-        weapon.position.y = THREE.MathUtils.lerp(-0.72, -0.34, q);
-        weapon.rotation.x = THREE.MathUtils.lerp(-0.35, 0, q);
-    }
-
-    if (reloadTime >= reloadDuration) {
-        weapon.position.y = -0.34;
-        weapon.rotation.set(0, 0, 0);
-        magazine.position.y = -0.22;
-        magazine.rotation.set(0, 0, 0);
-
-        const needed = 30 - ammo;
-        const amount = Math.min(needed, reserve);
-        ammo += amount;
-        reserve -= amount;
-
-        reloading = false;
-        updateHUD();
-        showMessage("READY!");
-    }
-}
-
-// ==================================================
-// ENEMY AI AND SHOOTING
-// ==================================================
-
-const enemyRay = new THREE.Raycaster();
-
-function enemyShoot(enemy) {
-    const start = enemy.group.position.clone();
-    start.y += 1.25;
-
-    const target = camera.position.clone();
-    const distance = start.distanceTo(target);
-
-    if (distance > 25) return;
-
-    const direction = target.clone().sub(start).normalize();
-
-    enemyRay.set(start, direction);
-
-    // თუ მოთამაშესა და მოწინააღმდეგეს შორის კედელია,
-    // მოწინააღმდეგე ვერ ისვრის.
-    const obstacles = enemyRay.intersectObjects(worldObjects, false);
-
-    if (obstacles.length && obstacles[0].distance < distance - 1) {
-        return;
-    }
-
-    const muzzlePos = start.clone();
-    muzzlePos.z -= 0.6;
-
-    particle(
-        muzzlePos,
-        new THREE.Vector3(0, 0.3, -1),
-        0xffa43a,
-        0.12,
-        2
-    );
-
-    if (Math.random() < 0.4) return;
-
-    health = Math.max(0, health - 8);
-    updateHUD();
-    showMessage("UNDER FIRE!");
-
-    if (health <= 0) {
-        gameOver();
-    }
-}
-
-
-function updateEnemies(dt) {
-    for (const enemy of enemies) {
-        if (!enemy.alive) continue;
-
-        const pos = enemy.group.position;
-        const dx = camera.position.x - pos.x;
-        const dz = camera.position.z - pos.z;
-        const distance = Math.sqrt(dx * dx + dz * dz);
-
-        enemy.group.rotation.y = Math.atan2(-dx, -dz);
-
-        if (distance > 7 && distance < 35) {
-            const nx = pos.x + dx / distance * enemy.speed * dt;
-            const nz = pos.z + dz / distance * enemy.speed * dt;
-
-            let blocked = false;
-
-            for (const object of worldObjects) {
-                const b = new THREE.Box3().setFromObject(object);
-
-                if (
-                    nx > b.min.x - 0.5 && nx < b.max.x + 0.5 &&
-                    nz > b.min.z - 0.5 && nz < b.max.z + 0.5
-                ) {
-                    blocked = true;
-                    break;
-                }
-            }
-
-            if (!blocked) {
-                pos.x = nx;
-                pos.z = nz;
-            }
-        }
-
-        enemy.cooldown -= dt;
-
-        if (distance < 25 && enemy.cooldown <= 0) {
-            enemyShoot(enemy);
-            enemy.cooldown = random(1, 2.2);
-        }
-    }
-   function gameOver() {
-    if (!gameStarted) return;
-
-    health = 0;
-    updateHUD();
-
-    gameStarted = false;
-    reloading = false;
-
-    document.exitPointerLock?.();
-
-    $("gameOver").style.display = "flex";
-    $("gameOver").querySelector("h1").textContent = "GAME OVER";
-    $("gameOver").querySelector("p").textContent = "MISSION FAILED";
-    $("restartButton").textContent = "TRY AGAIN";
-}
-}
-
-
-// ==================================================
-// LEVEL COMPLETION
-// ==================================================
-function completeLevel() {
-    if (levelTransition) return;
-
-    levelTransition = true;
-
-    if (currentLevel === 1) {
-        gameStarted = false;
-        document.exitPointerLock?.();
-
-        showMessage("LEVEL 1 COMPLETED!");
-
-        setTimeout(() => {
-            startLevel(2);
-
-            health = 100;
-            ammo = 30;
-            reserve = 120;
-            score = 0;
-
-            updateHUD();
-
-            gameStarted = true;
-            renderer.domElement.requestPointerLock();
-
-            showMessage("LEVEL 2 — INDUSTRIAL ZONE");
-        }, 2500);
-
-    } else {
-        gameStarted = false;
-        document.exitPointerLock?.();
-
-        $("gameOver").style.display = "flex";
-        $("gameOver").querySelector("h1").textContent = "VICTORY!";
-        $("gameOver").querySelector("p").textContent =
-            "YOU COMPLETED BOTH LEVELS!";
-        $("restartButton").textContent = "PLAY AGAIN";
-    }
-}
-// ==================================================
-// START GAME
-// ==================================================
-if ($("gameOver")) {
-    $("gameOver").style.display = "none";
-}
 function startGame() {
     health = 100;
     ammo = 30;
     reserve = 90;
+    level = 1;
     score = 0;
     reloading = false;
-    reloadTime = 0;
-    recoil = 0;
-    flashTime = 0;
-    shotCooldown = 0;
+    paused = false;
+    playing = true;
 
-    weapon.position.set(0.39, -0.34, -0.68);
-    weapon.rotation.set(0, 0, 0);
-    recoilGroup.position.set(0, 0, 0);
-    recoilGroup.rotation.set(0, 0, 0);
-    magazine.position.set(0, -0.22, 0);
+    menu.style.display = 'none';
+    gameOverScreen.style.display = 'none';
+    victoryScreen.style.display = 'none';
+    pauseScreen.style.display = 'none';
+    hud.style.display = 'block';
 
-    for (const enemy of enemies) scene.remove(enemy.group);
-    enemies.length = 0;
-
-    startLevel(1);
-    gameStarted = true;
-
-    if ($("gameMenu")) $("gameMenu").style.display = "none";
-    if ($("hud")) $("hud").style.display = "block";
+    startLevel();
 
     renderer.domElement.requestPointerLock();
+    showMessage('MISSION STARTED');
 }
 
-if ($("playButton")) {
-    $("playButton").addEventListener("click", startGame);
+function gameOver() {
+    if (!playing) return;
+
+    playing = false;
+    document.exitPointerLock?.();
+    gameOverScreen.style.display = 'flex';
 }
-if ($("restartButton")) {
-    $("restartButton").addEventListener("click", () => {
-        $("gameOver").style.display = "none";
+
+function completeLevel() {
+    playing = false;
+    document.exitPointerLock?.();
+
+    if (level === 1) {
+        $('victoryTitle').textContent = 'SECTOR CLEARED';
+        $('nextButton').textContent = 'NEXT SECTOR';
+    } else {
+        $('victoryTitle').textContent = 'MISSION COMPLETE';
+        $('nextButton').textContent = 'PLAY AGAIN';
+    }
+
+    victoryScreen.style.display = 'flex';
+}
+
+function nextLevel() {
+    victoryScreen.style.display = 'none';
+
+    if (level === 1) {
+        level = 2;
+        playing = true;
+        startLevel();
+        renderer.domElement.requestPointerLock();
+        showMessage('SECTOR 02 // INDUSTRIAL');
+    } else {
         startGame();
-    });
+    }
 }
 
-// ==================================================
-// GAME LOOP
-// ==================================================
-if (gameStarted) {
-    movePlayer(dt);
+// ==========================================
+// PLAYER SHOOTING
+// ==========================================
+
+function shoot() {
+    if (!playing || reloading || ammo <= 0) return;
+
+    const now = performance.now();
+
+    if (now - lastShot < 130) return;
+
+    lastShot = now;
+    ammo--;
+    recoil = 0.14;
+    muzzleTimer = 0.075;
+
+    gun.userData.flash.intensity = 30;
+    gun.userData.flashMesh.visible = true;
+
+    const origin = camera.position.clone();
+    const direction = new THREE.Vector3();
+
+    camera.getWorldDirection(direction);
+
+    raycaster.set(origin, direction);
+    raycaster.far = 100;
+
+    const targetMeshes = [];
+
+    for (const enemy of enemies) {
+        if (!enemy.alive) continue;
+
+        enemy.group.traverse(object => {
+            if (object.isMesh) targetMeshes.push(object);
+        });
+    }
+
+    const intersections = raycaster.intersectObjects(
+        [...worldObjects, ...targetMeshes], false
+    );
+
+    const bulletEnd = intersections.length > 0
+        ? intersections[0].point.clone()
+        : origin.clone().addScaledVector(direction, 80);
+
+    const bulletStart = camera.localToWorld(
+        new THREE.Vector3(0.38, -0.30, -1.25)
+    );
+    createTracer(bulletStart, bulletEnd, 0x00d9ff);
+
+    if (intersections.length > 0) {
+        const hit = intersections[0];
+        createImpact(hit.point);
+
+        const enemyGroup = hit.object.userData.enemyGroup;
+
+        if (enemyGroup) {
+            const enemy = enemies.find(
+                item => item.group === enemyGroup
+            );
+
+            if (enemy && enemy.alive) {
+                enemy.hp -= 50;
+
+                hitMarker.style.opacity = 1;
+                setTimeout(() => hitMarker.style.opacity = 0, 100);
+
+                if (enemy.hp <= 0) {
+                    enemy.alive = false;
+                    scene.remove(enemy.group);
+                    score++;
+                    updateHUD();
+
+                    if (enemies.every(item => !item.alive)) {
+                        completeLevel();
+                    }
+                }
+            }
+        }
+    }
+
+    updateHUD();
+}
+
+function reload() {
+    if (
+        !playing || reloading ||
+        ammo === 30 || reserve <= 0
+    ) return;
+
+    reloading = true;
+    showMessage('RELOADING');
+
+    gun.userData.magazine.rotation.x = -0.6;
+
+    setTimeout(() => {
+        if (!playing) {
+            reloading = false;
+            return;
+        }
+
+        const amount = Math.min(30 - ammo, reserve);
+
+        ammo += amount;
+        reserve -= amount;
+        reloading = false;
+
+        gun.userData.magazine.rotation.x = 0;
+
+        updateHUD();
+        showMessage('READY');
+    }, 1400);
+}
+
+// ==========================================
+// ENEMY ATTACKS
+// ==========================================
+
+function damage(amount) {
+    if (!playing) return;
+
+    health -= amount;
+    health = Math.max(0, health);
+
+    damageFlash.style.opacity = 1;
+
+    setTimeout(() => {
+        damageFlash.style.opacity = 0;
+    }, 120);
+
+    updateHUD();
 
     if (health <= 0) {
         gameOver();
-    } else {
-        updateEnemies(dt);
-        updateWeapon(dt);
     }
 }
+
+function enemyAttack(enemy, elapsed) {
+    if (elapsed - enemy.lastAttack < enemy.attackCooldown) {
+        return;
+    }
+
+    enemy.lastAttack = elapsed;
+
+    const start = enemy.group.localToWorld(
+        new THREE.Vector3(0.38, 1.45, 1.08)
+    );
+
+    const target = camera.position.clone();
+
+    createTracer(start, target, 0xff3344);
+
+    const distance = start.distanceTo(target);
+
+    if (distance < 24) {
+        damage(5);
+    }
+}
+
+// ==========================================
+// ENEMY AI
+// ==========================================
+
+function enemyAI(dt, elapsed) {
+    for (const enemy of enemies) {
+        if (!enemy.alive || !playing) continue;
+
+        const dx = camera.position.x - enemy.group.position.x;
+        const dz = camera.position.z - enemy.group.position.z;
+
+        const distance = Math.sqrt(dx * dx + dz * dz);
+
+        enemy.group.lookAt(
+            camera.position.x,
+            enemy.group.position.y,
+            camera.position.z
+        );
+
+        if (distance > 9) {
+            const step = enemy.speed * dt;
+
+            const moveX = dx / distance * step;
+            const moveZ = dz / distance * step;
+
+            enemy.group.position.x += moveX;
+            enemy.group.position.z += moveZ;
+
+            enemy.legs.forEach((leg, index) => {
+                leg.rotation.x = Math.sin(
+                    elapsed * 7 + index * Math.PI
+                ) * 0.45;
+            });
+
+            enemy.arms.forEach((arm, index) => {
+                arm.rotation.x = Math.sin(
+                    elapsed * 7 + index * Math.PI
+                ) * 0.15;
+            });
+        } else {
+            enemyAttack(enemy, elapsed);
+        }
+    }
+}
+
+// ==========================================
+// PLAYER MOVEMENT
+// ==========================================
+
+function updatePlayer(dt) {
+    const forward = new THREE.Vector3(
+        -Math.sin(yaw), 0, -Math.cos(yaw)
+    );
+
+    const right = new THREE.Vector3(
+        Math.cos(yaw), 0, -Math.sin(yaw)
+    );
+
+    const movement = new THREE.Vector3();
+
+    if (keys.KeyW) movement.add(forward);
+    if (keys.KeyS) movement.sub(forward);
+    if (keys.KeyD) movement.add(right);
+    if (keys.KeyA) movement.sub(right);
+
+    if (movement.lengthSq() > 0) {
+        movement.normalize();
+
+        const next = camera.position.clone().addScaledVector(
+            movement, 7 * dt
+        );
+
+        const radius = 0.5;
+
+        if (
+            Math.abs(next.x) < 57 &&
+            Math.abs(next.z) < 57
+        ) {
+            camera.position.x = next.x;
+            camera.position.z = next.z;
+        }
+    }
+
+    camera.position.y = 1.7;
+}
+
+// ==========================================
+// WEAPON ANIMATION
+// ==========================================
+
+function updateGun(dt) {
+    recoil = THREE.MathUtils.damp(recoil, 0, 12, dt);
+
+    gun.position.y = gun.userData.baseY - recoil;
+    gun.rotation.x = -recoil * 0.7;
+
+    if (muzzleTimer > 0) {
+        muzzleTimer -= dt;
+    } else {
+        gun.userData.flash.intensity = 0;
+        gun.userData.flashMesh.visible = false;
+    }
+}
+
+// ==========================================
+// PAUSE
+// ==========================================
+
+function pauseGame() {
+    if (!playing) return;
+
+    paused = true;
+    playing = false;
+    pauseScreen.style.display = 'flex';
+    document.exitPointerLock?.();
+}
+
+function resumeGame() {
+    paused = false;
+    playing = true;
+    pauseScreen.style.display = 'none';
+    renderer.domElement.requestPointerLock();
+}
+
+// ==========================================
+// MAIN LOOP
+// ==========================================
 
 function animate() {
     requestAnimationFrame(animate);
 
     const dt = Math.min(clock.getDelta(), 0.05);
-    shotCooldown = Math.max(0, shotCooldown - dt);
+    const elapsed = clock.elapsedTime;
 
-    if (gameStarted) {
-        movePlayer(dt);
-        updateEnemies(dt);
-        updateWeapon(dt);
+    if (playing) {
+        gameTime += dt;
+
+        updatePlayer(dt);
+        enemyAI(dt, elapsed);
+        updateGun(dt);
+        updateEffects(dt);
+
+        if (messageTimer > 0) {
+            messageTimer -= dt;
+
+            if (messageTimer <= 0) {
+                message.style.opacity = 0;
+            }
+        }
     }
-
-    updateEffects(dt);
-    updateCasings(dt);
 
     renderer.render(scene, camera);
 }
 
-animate();
+// ==========================================
+// INPUT
+// ==========================================
 
-// ==================================================
-// RESIZE
-// ==================================================
+$('playButton').addEventListener('click', startGame);
+$('restartButton').addEventListener('click', startGame);
+$('nextButton').addEventListener('click', nextLevel);
+$('resumeButton').addEventListener('click', resumeGame);
 
-window.addEventListener("resize", () => {
+$('menuButton').addEventListener('click', () => {
+    playing = false;
+    paused = false;
+
+    pauseScreen.style.display = 'none';
+    hud.style.display = 'none';
+    menu.style.display = 'flex';
+
+    document.exitPointerLock?.();
+});
+
+document.addEventListener('keydown', event => {
+    keys[event.code] = true;
+
+    if (event.code === 'KeyR') reload();
+
+    if (event.code === 'Escape' && playing) {
+        pauseGame();
+    }
+});
+
+document.addEventListener('keyup', event => {
+    keys[event.code] = false;
+});
+
+document.addEventListener('mousemove', event => {
+    if (
+        !playing ||
+        document.pointerLockElement !== renderer.domElement
+    ) return;
+
+    yaw -= event.movementX * 0.002;
+    pitch -= event.movementY * 0.002;
+
+    pitch = THREE.MathUtils.clamp(pitch, -1.35, 1.35);
+
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = yaw;
+    camera.rotation.x = pitch;
+});
+
+document.addEventListener('mousedown', event => {
+    if (
+        event.button === 0 &&
+        playing &&
+        document.pointerLockElement === renderer.domElement
+    ) {
+        shoot();
+    }
+});
+
+document.addEventListener('contextmenu', event => {
+    event.preventDefault();
+});
+
+renderer.domElement.addEventListener('click', () => {
+    if (playing && document.pointerLockElement !== renderer.domElement) {
+        renderer.domElement.requestPointerLock();
+    }
+});
+
+window.addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
+
     renderer.setSize(innerWidth, innerHeight);
 });
+
+// ==========================================
+// INITIALIZE
+// ==========================================
+
+startLevel();
+hud.style.display = 'none';
+animate();
